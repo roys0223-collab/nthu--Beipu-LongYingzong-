@@ -1,0 +1,428 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    /* 擷取自台灣懷舊微雨淡彩水墨畫的色彩系統 */
+    --paper-bg: #E7EBE7;
+    --paper-card: #F6F2E8;
+    --paper-deep: #DCE2DD;
+    --ink-dark: #2C3332;
+    --ink-muted: #58605C;
+    --pine-green: #4A6352;
+    --pine-light: #6A8571;
+    --celadon-mist: #89A09B;
+    --earth-umber: #755941;
+    --vermilion: #A34232;
+    --vermilion-deep: #823023;
+  }
+
+  body {
+    font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: #EAE5D8;
+    color: var(--ink-dark);
+    min-height: 100vh;
+  }
+
+  h1, h2, h3, h4, .font-serif-tc {
+    font-family: 'Noto Serif TC', Georgia, serif;
+  }
+}
+
+/* 台灣淡彩水墨棉紙卡片質感（柔和透氣宣紙肌理，與北埔山城水墨背景自然層疊） */
+.xuan-paper {
+  background-color: rgba(247, 243, 234, 0.93);
+  backdrop-filter: blur(2px);
+  background-image:
+    radial-gradient(circle at 8% 10%, rgba(137, 160, 155, 0.08) 0%, transparent 45%),
+    radial-gradient(circle at 92% 90%, rgba(168, 134, 96, 0.08) 0%, transparent 45%),
+    radial-gradient(rgba(68, 76, 72, 0.032) 1px, transparent 0);
+  background-size: 100% 100%, 100% 100%, 22px 22px;
+}
+
+.xuan-paper-warm {
+  background-color: rgba(239, 236, 225, 0.92);
+  backdrop-filter: blur(2px);
+  background-image:
+    linear-gradient(180deg, rgba(247, 243, 234, 0.85) 0%, rgba(224, 230, 225, 0.5) 100%);
+}
+
+/* 柔和手繪淡墨雙線畫框 */
+.archive-frame {
+  border: 1px solid rgba(74, 86, 82, 0.3);
+  box-shadow:
+    0 16px 40px -18px rgba(44, 51, 50, 0.24),
+    inset 0 0 0 4px rgba(247, 243, 234, 0.9),
+    inset 0 0 0 5px rgba(102, 120, 114, 0.18);
+}
+
+/* 克制而清晰的互動觸感回饋（維持淡彩水墨美感，讓可點擊元件一目了然） */
+.tactile-interactive {
+  transition:
+    transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+
+.tactile-interactive:hover:not(:disabled):not([aria-disabled='true']) {
+  transform: translateY(-1.5px);
+  box-shadow: 0 10px 22px -12px rgba(34, 40, 39, 0.28);
+}
+
+.tactile-interactive:active:not(:disabled):not([aria-disabled='true']) {
+  transform: translateY(0px) scale(0.992);
+}
+
+/* 3D Card Flip Utilities */
+.perspective-1000 {
+  perspective: 1100px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+/* Stamp Impact Animation */
+@keyframes stampDrop {
+  0% {
+    opacity: 0;
+    transform: scale(2.05) rotate(-16deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(0.93) rotate(-6deg);
+  }
+  82% {
+    transform: scale(1.03) rotate(-8deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-6deg);
+  }
+}
+
+.animate-stamp-drop {
+  animation: stampDrop 0.48s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* 套色印章色版蓋印落版動畫 */
+@keyframes stampPlatePress {
+  0% {
+    opacity: 0;
+    transform: scale(1.06) translateY(-10px);
+    filter: blur(2px);
+  }
+  58% {
+    opacity: 1;
+    transform: scale(0.99) translateY(2px);
+    filter: blur(0px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0px);
+    filter: blur(0px);
+  }
+}
+
+.animate-stamp-plate {
+  animation: stampPlatePress 0.52s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* 細雨輕落氛圍線（微雨北埔背景點綴） */
+@keyframes gentleRain {
+  0% {
+    transform: translate3d(0, -14px, 0);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.35;
+  }
+  100% {
+    transform: translate3d(-12px, 34px, 0);
+    opacity: 0;
+  }
+}
+
+.animate-gentle-rain {
+  animation: gentleRain 2.8s linear infinite;
+}
+
+/* Bamboo Fortune Cylinder Shake */
+@keyframes cylinderShake {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  12% { transform: translate(-6px, -4px) rotate(-7deg); }
+  25% { transform: translate(7px, 2px) rotate(8deg); }
+  37% { transform: translate(-7px, -6px) rotate(-8deg); }
+  50% { transform: translate(6px, 3px) rotate(7deg); }
+  62% { transform: translate(-5px, -5px) rotate(-6deg); }
+  75% { transform: translate(5px, 2px) rotate(6deg); }
+  87% { transform: translate(-3px, -2px) rotate(-3deg); }
+}
+
+.animate-cylinder-shake {
+  animation: cylinderShake 0.45s ease-in-out infinite;
+}
+
+/* Incense Smoke Rising */
+@keyframes incenseRise {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) translateX(0px) scale(0.85);
+  }
+  30% {
+    opacity: 0.55;
+  }
+  70% {
+    opacity: 0.3;
+    transform: translateY(-34px) translateX(8px) scale(1.2);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-64px) translateX(-4px) scale(1.45);
+  }
+}
+
+.animate-incense-1 {
+  animation: incenseRise 4.2s ease-out infinite;
+}
+
+.animate-incense-2 {
+  animation: incenseRise 4.8s ease-out 1.5s infinite;
+}
+
+/* Camera Flash */
+@keyframes cameraFlash {
+  0% { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+
+.animate-camera-flash {
+  animation: cameraFlash 0.55s ease-out forwards;
+}
+
+/* Camera Optical Rack-Focus & Reticle Lock */
+@keyframes cameraRackFocus {
+  0% {
+    filter: blur(0px);
+    transform: scale(1);
+  }
+  28% {
+    filter: blur(3.2px);
+    transform: scale(1.032);
+  }
+  58% {
+    filter: blur(1.2px);
+    transform: scale(1.012);
+  }
+  76% {
+    filter: blur(0px);
+    transform: scale(1);
+  }
+  100% {
+    filter: blur(0px);
+    transform: scale(1);
+  }
+}
+
+.animate-camera-rack-focus {
+  animation: cameraRackFocus 0.66s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes focusBracketLock {
+  0% {
+    opacity: 0.35;
+    transform: scale(1.38);
+  }
+  45% {
+    opacity: 0.95;
+    transform: scale(1.08);
+  }
+  72% {
+    opacity: 1;
+    transform: scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-focus-bracket {
+  animation: focusBracketLock 0.56s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes bubblePopRing {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.55);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.15);
+  }
+}
+
+.animate-bubble-pop-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: bubblePopRing 0.42s ease-out forwards;
+}
+
+/* Steam Rising for Caibao / Tea */
+@keyframes steamFloat {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scaleY(0.8);
+  }
+  40% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-28px) scaleY(1.25);
+  }
+}
+
+.animate-steam {
+  animation: steamFloat 2.8s ease-in-out infinite;
+}
+
+/* Realistic Billowing Bamboo-Steamer Vapor Plumes */
+@keyframes steamBillowCenter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0px, 26px, 0) scale(0.55);
+  }
+  22% {
+    opacity: 0.72;
+  }
+  65% {
+    opacity: 0.42;
+    transform: translate3d(-8px, -36px, 0) scale(1.28);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(10px, -84px, 0) scale(1.82);
+  }
+}
+
+@keyframes steamBillowLeft {
+  0% {
+    opacity: 0;
+    transform: translate3d(6px, 24px, 0) scale(0.5);
+  }
+  25% {
+    opacity: 0.66;
+  }
+  68% {
+    opacity: 0.36;
+    transform: translate3d(-18px, -34px, 0) scale(1.24);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-28px, -78px, 0) scale(1.72);
+  }
+}
+
+@keyframes steamBillowRight {
+  0% {
+    opacity: 0;
+    transform: translate3d(-6px, 24px, 0) scale(0.52);
+  }
+  24% {
+    opacity: 0.64;
+  }
+  66% {
+    opacity: 0.35;
+    transform: translate3d(18px, -32px, 0) scale(1.22);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(26px, -76px, 0) scale(1.7);
+  }
+}
+
+.animate-steam-billow-center {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: steamBillowCenter 3.4s ease-out infinite;
+}
+
+.animate-steam-billow-left {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: steamBillowLeft 3.9s ease-out infinite;
+}
+
+.animate-steam-billow-right {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: steamBillowRight 3.7s ease-out infinite;
+}
+
+/* Hot Water Pouring Stream & Tea Ripples */
+@keyframes waterStreamFlow {
+  0% {
+    stroke-dashoffset: 36;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-water-stream {
+  animation: waterStreamFlow 0.55s linear infinite;
+}
+
+@keyframes teaRippleExpand {
+  0% {
+    opacity: 0.85;
+    transform: scale(0.35);
+  }
+  70% {
+    opacity: 0.42;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.65);
+  }
+}
+
+.animate-tea-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: teaRippleExpand 1.15s ease-out infinite;
+}
+
+/* Page Entrance */
+@keyframes pageFadeIn {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-page-enter {
+  animation: pageFadeIn 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

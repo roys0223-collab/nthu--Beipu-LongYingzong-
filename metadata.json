@@ -1,0 +1,6 @@
+{
+  "name": "品味北埔：龍瑛宗的時光解密檔案",
+  "description": "以文學為引，走進北埔舊夢。品味北埔走讀活動前導互動體驗遊戲，包含六大關卡探索、情境測驗、慈天宮線上抽籤、擂茶DIY、客家菜包手作、古蹟今昔對照與影像快門尋寶。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
