@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Maximize2,
@@ -63,12 +63,15 @@ export const Page2Video: React.FC<Page2VideoProps> = ({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const narrationRef = useRef<HTMLAudioElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const subtitleWrapRef = useRef<HTMLDivElement | null>(null);
+  const subtitleTextRef = useRef<HTMLSpanElement | null>(null);
 
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [hasStarted, setHasStarted] = useState<boolean>(false);
   const [hasEnded, setHasEnded] = useState<boolean>(false);
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [duration, setDuration] = useState<number>(150);
+  const [subtitleScale, setSubtitleScale] = useState<number>(1);
 
   const [narrationOn, setNarrationOn] = useState<boolean>(true);
   const [voice, setVoice] = useState<NarratorVoice>('male');
@@ -256,6 +259,31 @@ export const Page2Video: React.FC<Page2VideoProps> = ({
 
   const displayCue = findDisplayCue(currentTime);
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+
+  // Keep subtitle strictly single-line on mobile without clipping or wrapping
+  useLayoutEffect(() => {
+    const updateScale = () => {
+      const wrapEl = subtitleWrapRef.current;
+      const textEl = subtitleTextRef.current;
+      if (!wrapEl || !textEl) return;
+      const available = wrapEl.clientWidth;
+      const natural = textEl.scrollWidth;
+      if (available > 0 && natural > available) {
+        setSubtitleScale(Math.max(0.55, (available - 2) / natural));
+      } else {
+        setSubtitleScale(1);
+      }
+    };
+
+    updateScale();
+    if (typeof ResizeObserver !== 'undefined' && subtitleWrapRef.current) {
+      const observer = new ResizeObserver(updateScale);
+      observer.observe(subtitleWrapRef.current);
+      return () => observer.disconnect();
+    }
+    window.addEventListener('resize', updateScale);
+    return () => window.removeEventListener('resize', updateScale);
+  }, [displayCue.text]);
 
   return (
     <div className="animate-page-enter space-y-6">
@@ -508,8 +536,8 @@ export const Page2Video: React.FC<Page2VideoProps> = ({
           </div>
         </section>
 
-        {/* 當下旁白朗讀文本（全寬） */}
-        <section className="bg-[#FAF7EF] border border-[#5A6762]/24 px-5 py-4 space-y-2">
+        {/* 當下旁白朗讀文本（全寬，手機版維持單行不跳行） */}
+        <section className="bg-[#FAF7EF] border border-[#5A6762]/24 px-3.5 sm:px-5 py-3.5 sm:py-4 space-y-2">
           <div className="flex items-center justify-between gap-2 text-xs font-serif-tc text-[#4A6352]">
             <span className="tracking-[0.18em] font-bold">旁白手稿</span>
             <span className="text-[#6B7672]">
@@ -522,9 +550,21 @@ export const Page2Video: React.FC<Page2VideoProps> = ({
                     : '待播'}
             </span>
           </div>
-          <p className="font-serif-tc text-base sm:text-[17px] text-[#2C3332] leading-[1.9]">
-            「{displayCue.text}」
-          </p>
+          <div ref={subtitleWrapRef} className="w-full overflow-hidden">
+            <p className="font-serif-tc text-[15px] sm:text-[17px] text-[#2C3332] leading-[1.7] whitespace-nowrap">
+              <span
+                ref={subtitleTextRef}
+                className="inline-block whitespace-nowrap origin-left"
+                style={
+                  subtitleScale < 1
+                    ? { transform: `scale(${subtitleScale})` }
+                    : undefined
+                }
+              >
+                「{displayCue.text}」
+              </span>
+            </p>
+          </div>
         </section>
 
         {/* 底部翻頁行動列 */}
