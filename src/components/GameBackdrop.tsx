@@ -14,7 +14,7 @@ export const GameBackdrop: React.FC = () => {
     >
       {/* 底層：北埔山嵐水墨、文學館屋脊、飄散文稿與霧中老街手繪實景底圖 */}
       <img
-        src="/assets/beipu_archive_backdrop.jpg"
+        src="/assets/beipu_archive_backdrop.webp"
         alt=""
         className="w-full h-full object-cover object-center opacity-95 scale-[1.01]"
         loading="eager"

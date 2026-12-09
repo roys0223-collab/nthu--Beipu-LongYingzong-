@@ -10,7 +10,7 @@ export const BeipuHistoricalInkMap: React.FC = () => {
   return (
     <div className="relative w-full h-full select-none overflow-hidden bg-[#DFD5BC]">
       <img
-        src="/assets/beipu_ink_town_scroll.jpg"
+        src="/assets/beipu_ink_town_scroll.webp"
         alt="北埔山城台灣懷舊水墨實景城鎮圖"
         className="w-full h-full object-cover block"
         loading="eager"

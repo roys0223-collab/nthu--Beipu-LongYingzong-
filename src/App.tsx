@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import {
   Bookmark,
   ChevronLeft,
-  ChevronRight,
   Clock,
   Coffee,
   RotateCcw,
@@ -38,7 +37,7 @@ const CHAPTER_NAV = [
 ];
 
 const INITIAL_STATE: GameProgressState = {
-  currentPage: 6,
+  currentPage: 1,
   selectedMode: null,
   completedStations: [],
   characterResult: null,
@@ -51,14 +50,12 @@ const INITIAL_STATE: GameProgressState = {
   },
   votedRiceCakeId: null,
   photoCaptured: false,
-  rewardUnlocked: true,
+  rewardUnlocked: false,
   registration: null,
 };
 
 const RESTART_STATE: GameProgressState = {
   ...INITIAL_STATE,
-  currentPage: 1,
-  rewardUnlocked: false,
 };
 
 export default function App() {
@@ -397,6 +394,7 @@ export default function App() {
             onUnlockReward={() =>
               setState((prev) => ({ ...prev, rewardUnlocked: true }))
             }
+            onGoToMap={() => goToPage(4)}
             onNextPage={() => goToPage(7)}
           />
         )}
@@ -425,7 +423,7 @@ export default function App() {
           />
         )}
 
-        {/* 底部上一頁／下一頁翻頁控制（全頁可用） */}
+        {/* 底部上一頁翻頁控制（僅保留上一頁與頁碼進度） */}
         {state.currentPage > 1 && (
           <nav
             aria-label="頁面切換"
@@ -460,25 +458,10 @@ export default function App() {
               })}
             </div>
 
-            {state.currentPage < TOTAL_PAGES ? (
-              <button
-                type="button"
-                onClick={() => goToPage(state.currentPage + 1)}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 border border-[#5A6762]/35 bg-[#F7F3EA] hover:bg-[#E7ECE8] text-[#2C3332] font-serif-tc font-bold text-sm cursor-pointer transition-colors whitespace-nowrap"
-              >
-                {state.currentPage === 7 ? '前往實地報名' : '下一頁'}
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleRestart}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#384644] hover:bg-[#A34232] text-[#FAF6EC] font-serif-tc font-bold text-sm cursor-pointer transition-colors whitespace-nowrap"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                回到封面
-              </button>
-            )}
+            <div
+              className="hidden sm:block w-[88px] shrink-0"
+              aria-hidden="true"
+            />
           </nav>
         )}
         {/* 每一頁下方常駐：隨時開啟「掌握場次節奏，從容漫遊北埔山城」提醒小視窗按鈕 */}

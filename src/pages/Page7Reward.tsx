@@ -1,13 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ArrowRight,
-  Check,
-  Lock,
-  Plus,
-  RotateCcw,
-  Sparkles,
-  Unlock,
-} from 'lucide-react';
+import React, { CSSProperties, useMemo, useState } from 'react';
+import { ArrowRight, Compass, Lock, Unlock } from 'lucide-react';
 import { ASSETS } from '../data/assets';
 import { COASTER_PHRASES, COASTER_THEMES } from '../data/coasterPhrases';
 import {
@@ -23,6 +15,7 @@ import { soundEngine } from '../utils/sound';
 interface Page7RewardProps {
   state: GameProgressState;
   onUnlockReward: () => void;
+  onGoToMap: () => void;
   onNextPage: () => void;
 }
 
@@ -43,62 +36,28 @@ interface KeepsakeSlotMeta {
   shortTitle: string;
   personalSummary: string;
   earned: boolean;
-  /** 放入木箱時橫放貼合箱身的自然角度（直式卡片與籤詩改為橫放，保持原尺寸與立體感） */
-  chestLayAngle: number;
 }
 
-/** 依放入順序（第 1 件至第 6 件）在木箱藍染布面中央逐層堆疊的位置、微調傾角與高度陰影 */
-const CHEST_STACK_LAYERS: {
+/** 打開寶箱時，六件禮物從箱口中心正面朝向觀眾彈出並呈兩列弧形展開的座標與起跳位移 */
+const CHEST_POPOUT_SLOTS: {
   left: number;
   top: number;
-  jitter: number;
-  shadowClass: string;
+  fromX: number;
+  fromY: number;
+  tilt: number;
 }[] = [
-  {
-    left: 43.5,
-    top: 55.5,
-    jitter: -3,
-    shadowClass: 'drop-shadow-[0_5px_7px_rgba(8,14,22,0.5)]',
-  },
-  {
-    left: 58.5,
-    top: 47,
-    jitter: 4,
-    shadowClass: 'drop-shadow-[0_7px_10px_rgba(8,14,22,0.54)]',
-  },
-  {
-    left: 51,
-    top: 52.5,
-    jitter: -2,
-    shadowClass: 'drop-shadow-[0_10px_14px_rgba(6,10,16,0.58)]',
-  },
-  {
-    left: 45.5,
-    top: 56.5,
-    jitter: 5,
-    shadowClass: 'drop-shadow-[0_12px_17px_rgba(6,10,16,0.62)]',
-  },
-  {
-    left: 57.5,
-    top: 49.5,
-    jitter: -4,
-    shadowClass: 'drop-shadow-[0_14px_20px_rgba(6,10,16,0.66)]',
-  },
-  {
-    left: 51.5,
-    top: 49.5,
-    jitter: 2,
-    shadowClass: 'drop-shadow-[0_17px_24px_rgba(5,9,14,0.72)]',
-  },
+  { left: 22, top: 30, fromX: 165, fromY: 115, tilt: -2.5 },
+  { left: 50, top: 25, fromX: 0, fromY: 140, tilt: 0 },
+  { left: 78, top: 30, fromX: -165, fromY: 115, tilt: 2.5 },
+  { left: 24, top: 67, fromX: 155, fromY: -35, tilt: -2 },
+  { left: 51, top: 70, fromX: 0, fromY: -55, tilt: 1 },
+  { left: 77, top: 65, fromX: -155, fromY: -30, tilt: 2 },
 ];
-
-/** 精準貼合手繪大木盒四面內壁的裁切多邊形，確保箱內物品被木牆自然包覆、絕不超出箱外 */
-const CHEST_INNER_CLIP_PATH =
-  'polygon(16.5% 42.5%, 67.8% 20.5%, 89.5% 48.2%, 33.5% 77.6%)';
 
 export const Page7Reward: React.FC<Page7RewardProps> = ({
   state,
   onUnlockReward,
+  onGoToMap,
   onNextPage,
 }) => {
   const {
@@ -110,31 +69,17 @@ export const Page7Reward: React.FC<Page7RewardProps> = ({
     rewardUnlocked,
   } = state;
 
-  // 記錄已點擊放入木箱的物品（依點擊順序儲存）
-  const [packedOrder, setPackedOrder] = useState<StationId[]>([]);
-  const [activeStationId, setActiveStationId] = useState<StationId | null>(
-    null
-  );
-  const [isAutoPacking, setIsAutoPacking] = useState(false);
-  const [isClosingSoon, setIsClosingSoon] = useState(false);
-  const [lidClosedAfterPacking, setLidClosedAfterPacking] = useState(false);
+  const canOpenChest = completedStations.length >= 6;
+  const remainingCount = Math.max(0, 6 - completedStations.length);
 
-  const timersRef = useRef<number[]>([]);
-  const chestHeroRef = useRef<HTMLDivElement | null>(null);
+  // 初始為闔上狀態：完成六關後點一下開啟並從箱內正面彈出禮物，再點一下關起來，可反覆開合
+  const [isChestOpen, setIsChestOpen] = useState(false);
+  const [openCycle, setOpenCycle] = useState(0);
+  const [lockedNotice, setLockedNotice] = useState(false);
+  const [inspectedStationId, setInspectedStationId] =
+    useState<StationId | null>(null);
 
-  useEffect(() => {
-    return () => {
-      timersRef.current.forEach((id) => window.clearTimeout(id));
-      timersRef.current = [];
-    };
-  }, []);
-
-  const clearTimers = () => {
-    timersRef.current.forEach((id) => window.clearTimeout(id));
-    timersRef.current = [];
-    setIsAutoPacking(false);
-    setIsClosingSoon(false);
-  };
+  const effectiveChestOpen = canOpenChest && isChestOpen;
 
   const selectedPhrase =
     COASTER_PHRASES.find((p) => p.id === customCoaster.phraseId) ||
@@ -162,7 +107,6 @@ export const Page7Reward: React.FC<Page7RewardProps> = ({
           ? `你的文學分身為「${matchedProfile.name}（${matchedProfile.archetypeTitle}）」，收存書房裡的時代心聲。`
           : '完成第一站〈黃家〉情境測驗後，將換上你的專屬文學人物角色卡。',
         earned: completedStations.includes(1) || Boolean(characterResult),
-        chestLayAngle: -78,
       },
       {
         stationId: 2,
@@ -179,7 +123,6 @@ export const Page7Reward: React.FC<Page7RewardProps> = ({
           ? `所求「${collectedFortune.topicLabel}」得${collectedFortune.slip.number}〈${collectedFortune.slip.title}〉${collectedFortune.slip.luckLevel ? `（${collectedFortune.slip.luckLevel}）` : ''}，伴隨古早味木刻雕版祝福入匣。`
           : '完成第二站搖籤祈願後，將收入你親手求得的慈天宮古早味雕版祝福籤卡。',
         earned: completedStations.includes(2) || Boolean(collectedFortune),
-        chestLayAngle: -74,
       },
       {
         stationId: 3,
@@ -190,20 +133,18 @@ export const Page7Reward: React.FC<Page7RewardProps> = ({
         shortTitle: '客製文學杯墊',
         personalSummary: `選用「${selectedTheme.name}」釉色與〈${selectedPhrase.workTitle.replace(/^龍瑛宗/, '')}〉詞句，落款「${customCoaster.customName.trim() || '時光旅人'}」。`,
         earned: completedStations.includes(3) || customCoaster.confirmed,
-        chestLayAngle: -14,
       },
       {
         stationId: 4,
         slotNo: '第四件',
         stationShort: '鄒記菜包',
         stationFull: '第四站・鄒記菜包',
-        rewardTitle: '北埔客家米食造型大貼紙簿',
-        shortTitle: '客家米食貼紙簿',
+        rewardTitle: '北埔客家米食造型和紙貼紙頁',
+        shortTitle: '客家米食貼紙頁',
         personalSummary: votedRiceCake
-          ? `收錄豬籠粄、紅龜粄、水粄與柿餅等客家味覺貼紙，並標記你最愛的「${votedRiceCake.name}」。`
-          : '收錄豬籠粄、紅龜粄、傳統水粄、石柿餅等六款北埔客家米食手繪貼紙。',
+          ? `收錄豬籠粄、紅龜粄、水粄、石柿餅、客家小炒與麻糬六款模切和紙貼紙，並記錄你最愛的「${votedRiceCake.name}」。`
+          : '收錄豬籠粄、紅龜粄、傳統水粄、石柿餅、客家小炒與手工麻糬六款北埔客家米食模切和紙貼紙。',
         earned: completedStations.includes(4) || Boolean(votedRiceCakeId),
-        chestLayAngle: -18,
       },
       {
         stationId: 5,
@@ -215,7 +156,6 @@ export const Page7Reward: React.FC<Page7RewardProps> = ({
         personalSummary:
           '珍藏「姜阿新洋樓・茶金歲月」與「金廣福公館・道光開庄」兩款淡彩水墨明信片。',
         earned: completedStations.includes(5),
-        chestLayAngle: -15,
       },
       {
         stationId: 6,
@@ -227,7 +167,6 @@ export const Page7Reward: React.FC<Page7RewardProps> = ({
         personalSummary:
           '內藏北埔雨巷、採茶山嵐與老街童影四格黑白定格，將 1940 年代的光影記憶鎖入木箱。',
         earned: completedStations.includes(6) || state.photoCaptured,
-        chestLayAngle: -20,
       },
     ],
     [
@@ -247,130 +186,36 @@ export const Page7Reward: React.FC<Page7RewardProps> = ({
     ]
   );
 
-  const slotById = useMemo(() => {
-    const map = {} as Record<StationId, KeepsakeSlotMeta>;
-    slots.forEach((s) => {
-      map[s.stationId] = s;
-    });
-    return map;
-  }, [slots]);
+  const handleToggleChest = () => {
+    if (!canOpenChest) {
+      soundEngine.playWoodKnockWrong();
+      setLockedNotice(true);
+      return;
+    }
 
-  const allPacked = packedOrder.length === 6;
-  const chestIsPhysicallyOpen = rewardUnlocked && !lidClosedAfterPacking;
-
-  /** 當第六件物品也放進木箱後，稍停讓玩家欣賞完整收藏，再自動闔上木箱蓋 */
-  const scheduleAutoCloseLid = () => {
-    setIsClosingSoon(true);
-    const closeTimer = window.setTimeout(() => {
+    setLockedNotice(false);
+    if (!effectiveChestOpen) {
       soundEngine.playWoodenChestOpen();
-      setIsClosingSoon(false);
-      setLidClosedAfterPacking(true);
-      chestHeroRef.current?.scrollIntoView({
-        behavior: 'smooth',
-        block: 'center',
-      });
-    }, 1200);
-    timersRef.current.push(closeTimer);
-  };
-
-  const handleOpenChest = () => {
-    clearTimers();
-    soundEngine.playWoodenChestOpen();
-    if (!rewardUnlocked) {
-      onUnlockReward();
-    }
-    setLidClosedAfterPacking(false);
-  };
-
-  /** 點選小獎勵：未入箱則原尺寸放入，已入箱則直接取出（點擊箱內物品或下方卡片皆可取出） */
-  const handleSelectKeepsake = (stationId: StationId) => {
-    if (isAutoPacking || lidClosedAfterPacking) return;
-
-    if (packedOrder.includes(stationId)) {
-      clearTimers();
-      soundEngine.playPageTurn();
-      const remaining = packedOrder.filter((id) => id !== stationId);
-      setPackedOrder(remaining);
-      setActiveStationId(
-        remaining.length > 0 ? remaining[remaining.length - 1] : null
-      );
-      return;
-    }
-
-    if (isClosingSoon) return;
-
-    const nextOrder = [...packedOrder, stationId];
-    setPackedOrder(nextOrder);
-    setActiveStationId(stationId);
-
-    if (nextOrder.length === 6) {
       soundEngine.playUnlockChime();
-      scheduleAutoCloseLid();
+      if (!rewardUnlocked) {
+        onUnlockReward();
+      }
+      setOpenCycle((prev) => prev + 1);
+      setIsChestOpen(true);
     } else {
-      soundEngine.playPageTurn();
+      soundEngine.playWoodenChestOpen();
+      setIsChestOpen(false);
     }
   };
 
-  const handleRemoveItem = (stationId: StationId) => {
-    clearTimers();
-    soundEngine.playPageTurn();
-    setLidClosedAfterPacking(false);
-    setPackedOrder((prev) => {
-      const remaining = prev.filter((id) => id !== stationId);
-      setActiveStationId(
-        remaining.length > 0 ? remaining[remaining.length - 1] : null
-      );
-      return remaining;
-    });
-  };
-
-  const handlePackAll = () => {
-    clearTimers();
-    setLidClosedAfterPacking(false);
-    const remaining: StationId[] = ([1, 2, 3, 4, 5, 6] as StationId[]).filter(
-      (id) => !packedOrder.includes(id)
-    );
-    if (remaining.length === 0) {
-      scheduleAutoCloseLid();
-      return;
-    }
-
-    setIsAutoPacking(true);
-    remaining.forEach((stationId, idx) => {
-      const timerId = window.setTimeout(() => {
-        setPackedOrder((prev) =>
-          prev.includes(stationId) ? prev : [...prev, stationId]
-        );
-        setActiveStationId(stationId);
-        if (idx === remaining.length - 1) {
-          soundEngine.playUnlockChime();
-          setIsAutoPacking(false);
-          scheduleAutoCloseLid();
-        } else {
-          soundEngine.playPageTurn();
-        }
-      }, idx * 175);
-      timersRef.current.push(timerId);
-    });
-  };
-
-  const handleUnpackAll = () => {
-    clearTimers();
-    soundEngine.playPageTurn();
-    setPackedOrder([]);
-    setActiveStationId(null);
-    setLidClosedAfterPacking(false);
-  };
-
-  const inspectedSlot = activeStationId ? slotById[activeStationId] : null;
-  const inspectedRank = activeStationId
-    ? packedOrder.indexOf(activeStationId) + 1
-    : 0;
+  const inspectedSlot = inspectedStationId
+    ? slots.find((s) => s.stationId === inspectedStationId) ?? null
+    : null;
 
   const isLightCoasterGlaze =
     selectedTheme.id === 'celadon' || selectedTheme.id === 'paleYellow';
 
-  // 配合加大後的實體厚陶瓷杯墊，字級依字數精算並強制單行，絕不跳行
+  // 配合實體厚陶瓷杯墊，字級依字數精算並強制單行，絕不跳行
   const coasterPhraseFontClass =
     selectedPhrase.phrase.length >= 7
       ? 'text-[9px] sm:text-[10.5px] tracking-normal'
@@ -378,7 +223,7 @@ export const Page7Reward: React.FC<Page7RewardProps> = ({
         ? 'text-[11px] sm:text-[12.5px] tracking-[0.04em]'
         : 'text-[13px] sm:text-[14.5px] tracking-[0.1em]';
 
-  /** 六大關卡小獎勵實體原件（加大份量並刻畫真實紙張、陶瓷厚度與光影立體感；盒內外 1:1 完全一致） */
+  /** 六大關卡小獎勵實體原件（箱內與下方一覽完全共用同一尺寸與真實材質厚度） */
   const renderKeepsakeVisual = (stationId: StationId, inChest = false) => {
     const hoverMotion = inChest
       ? ''
@@ -392,7 +237,6 @@ export const Page7Reward: React.FC<Page7RewardProps> = ({
               inChest ? '' : '-rotate-2'
             } ${hoverMotion}`}
           >
-            {/* 厚磅卡紙上方自然微光 */}
             <div
               aria-hidden="true"
               className="absolute inset-0 pointer-events-none z-10"
@@ -446,7 +290,7 @@ export const Page7Reward: React.FC<Page7RewardProps> = ({
                   'linear-gradient(148deg, #98714B 0%, #6D4C2F 56%, #452D19 100%)',
               }}
             />
-            {/* 中層：約 6mm 素燒陶土側壁立體厚度 */}
+            {/* 中層：素燒陶土側壁立體厚度 */}
             <div
               aria-hidden="true"
               className="absolute inset-0 rounded-full translate-y-[4px] translate-x-[1px] border border-[#7E664B]/45"
@@ -484,7 +328,6 @@ export const Page7Reward: React.FC<Page7RewardProps> = ({
                       : 'invert sepia-[0.4] mix-blend-screen opacity-60'
                   }`}
                 />
-                {/* 陶瓷釉面斜向柔光反射 */}
                 <div
                   aria-hidden="true"
                   className="absolute inset-0 rounded-full pointer-events-none"
@@ -527,7 +370,7 @@ export const Page7Reward: React.FC<Page7RewardProps> = ({
               backgroundSize: '7px 7px',
             }}
           >
-            {/* 與鄒記菜包一致的實體薄款離型紙貼紙頁吊卡封頭（含橢圓吊孔與虛線撕口） */}
+            {/* 與鄒記菜包一致的薄款離型紙貼紙頁吊卡封頭 */}
             <div className="relative bg-[#F5EFE0]/95 px-2 pt-2.5 pb-1 border-b border-dashed border-[#B7A585]/85 flex items-center justify-between gap-1">
               <span
                 aria-hidden="true"
@@ -540,7 +383,6 @@ export const Page7Reward: React.FC<Page7RewardProps> = ({
                 6 PCS
               </span>
             </div>
-            {/* 六款去背模切和紙薄貼紙（3×2 原樣排列於離型紙底板上） */}
             <div className="grid grid-cols-3 gap-1 px-1.5 py-2">
               <img
                 src={ASSETS.stickerCaibao}
@@ -587,7 +429,6 @@ export const Page7Reward: React.FC<Page7RewardProps> = ({
           <div
             className={`relative w-[136px] sm:w-[156px] h-[102px] sm:h-[116px] flex items-center justify-center ${hoverMotion}`}
           >
-            {/* 底層水彩棉紙明信片：金廣福公館 */}
             <div className="absolute w-[114px] sm:w-[132px] aspect-[3/2] bg-[#FAF5E8] p-[5px] border border-[#D4C09A] shadow-[1px_1px_0_#D8C8A8,0_5px_12px_rgba(8,12,18,0.42)] -rotate-6 -translate-x-2.5 -translate-y-1.5">
               <div
                 aria-hidden="true"
@@ -603,7 +444,6 @@ export const Page7Reward: React.FC<Page7RewardProps> = ({
                 className="w-full h-full object-cover border border-[#CBB894]/45"
               />
             </div>
-            {/* 上層水彩棉紙明信片：姜阿新洋樓 */}
             <div className="relative z-10 w-[114px] sm:w-[132px] aspect-[3/2] bg-[#FAF5E8] p-[5px] border border-[#D4C09A] shadow-[1px_1.5px_0_#D2C09E,0_7px_15px_rgba(8,12,18,0.48)] rotate-3 translate-x-2.5 translate-y-2">
               <div
                 aria-hidden="true"
@@ -650,340 +490,296 @@ export const Page7Reward: React.FC<Page7RewardProps> = ({
           北埔客家雕花典藏木箱
         </h2>
         <p className="text-xs sm:text-sm text-[#4F4336] font-serif-tc leading-relaxed">
-          以台灣樟木精雕油桐花、東方美人茶枝與古厝窗櫺紋，內襯整片客家藍染油桐花布，開放式大空間完整收納六大關卡的小獎勵。
+          以台灣樟木精雕油桐花、東方美人茶枝與古厝窗櫺紋，內襯整片客家藍染油桐花布。輕觸木箱即可開啟檢視闖關珍藏小禮物，再按一下即可闔上收藏。
         </p>
       </div>
 
       {/* 單一焦點舞台：北埔客家典藏木箱 */}
       <div className="max-w-3xl mx-auto xuan-paper archive-frame p-4 sm:p-7 space-y-6">
-        {/* 上半部：無隔板開放式手繪樟木大寶箱（物品放入後維持原尺寸與立體感） */}
+        {/* 完成六大關卡後方可開啟：打開時六件小禮物從箱內彈出、正面朝向觀眾；再按一下可闔上 */}
         <div
-          ref={chestHeroRef}
-          role={!chestIsPhysicallyOpen ? 'button' : undefined}
-          tabIndex={!chestIsPhysicallyOpen ? 0 : undefined}
-          onClick={!chestIsPhysicallyOpen ? handleOpenChest : undefined}
-          onKeyDown={
-            !chestIsPhysicallyOpen
-              ? (e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    handleOpenChest();
-                  }
-                }
-              : undefined
-          }
+          role="button"
+          tabIndex={0}
+          onClick={handleToggleChest}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleToggleChest();
+            }
+          }}
+          aria-disabled={!canOpenChest}
+          aria-pressed={effectiveChestOpen}
           aria-label={
-            chestIsPhysicallyOpen
-              ? '已掀蓋的北埔客家雕花樟木典藏寶箱，內部鋪設整片客家藍染油桐花布'
-              : lidClosedAfterPacking
-                ? '六件小獎勵已妥善收入並自動闔上的北埔客家樟木寶箱，點擊可再次開箱檢視'
-                : '點擊開啟雕有油桐花與古銅蝴蝶鎖扣的北埔客家樟木典藏寶箱'
+            !canOpenChest
+              ? `北埔客家雕花樟木寶箱尚未解鎖，尚餘 ${remainingCount} 個關卡待完成`
+              : effectiveChestOpen
+                ? '已開啟的北埔客家雕花樟木寶箱，六件闖關小禮物已從箱內彈出，點擊可闔上木箱'
+                : '已解鎖的北埔客家雕花樟木寶箱，點擊即可開啟讓六件小禮物從箱內彈出'
           }
-          className={`relative w-full aspect-[4/3] overflow-hidden border border-[#593E2B]/32 bg-[#F5EFE2] shadow-[0_18px_36px_-18px_rgba(44,31,18,0.38)] ${
-            !chestIsPhysicallyOpen
-              ? 'cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A34232]'
-              : ''
+          className={`relative w-full aspect-[4/3] overflow-hidden border border-[#593E2B]/32 bg-[#F5EFE2] shadow-[0_18px_36px_-18px_rgba(44,31,18,0.38)] group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A34232] ${
+            canOpenChest ? 'cursor-pointer' : 'cursor-not-allowed'
           }`}
         >
-          {/* 開盒或封存完成的柔和暖金燈暈 */}
+          {/* 開盒暖金綻放光暈（從寶箱內部向上散發） */}
           <div
             aria-hidden="true"
-            className={`absolute inset-0 bg-[radial-gradient(circle_at_50%_45%,rgba(235,196,120,0.28),transparent_68%)] transition-opacity duration-700 pointer-events-none z-20 ${
-              chestIsPhysicallyOpen || lidClosedAfterPacking
-                ? 'opacity-100'
-                : 'opacity-0'
+            className={`absolute inset-0 bg-[radial-gradient(circle_at_50%_54%,rgba(255,228,158,0.44),rgba(235,196,120,0.16)_46%,transparent_72%)] transition-opacity duration-700 pointer-events-none z-10 ${
+              effectiveChestOpen ? 'opacity-100' : 'opacity-0'
             }`}
           />
 
-          {/* 閉匣態（初始未開箱 或 六件全數放入後自動闔上封存） */}
+          {/* 閉匣態 */}
           <img
             src={ASSETS.keepsakeChestClosed}
             alt="雕有油桐花、東方美人茶葉與古銅蝴蝶鎖扣，並繫以客家藍染花布帶的北埔樟木典藏寶箱"
             referrerPolicy="no-referrer"
             className={`absolute inset-0 w-full h-full object-cover transition-all duration-700 ease-out select-none ${
-              chestIsPhysicallyOpen
+              effectiveChestOpen
                 ? 'opacity-0 scale-[1.03] pointer-events-none'
-                : 'opacity-100 scale-100 group-hover:scale-[1.018]'
+                : canOpenChest
+                  ? 'opacity-100 scale-100 group-hover:scale-[1.018]'
+                  : 'opacity-95 saturate-[0.88] scale-100'
             }`}
           />
 
           {/* 開匣態：無隔板開放式雕花樟木寶箱，鋪設整片客家藍染油桐花布 */}
           <img
             src={ASSETS.keepsakeChestOpen}
-            alt="掀蓋後的北埔客家雕花樟木寶箱，無內部隔板，鋪設整片寬敞的客家藍染油桐花布內襯"
+            alt="掀蓋後的北埔客家雕花樟木寶箱，內部鋪設整片寬敞的客家藍染油桐花布內襯"
             referrerPolicy="no-referrer"
             className={`absolute inset-0 w-full h-full object-cover transition-all duration-700 ease-out select-none ${
-              chestIsPhysicallyOpen
+              effectiveChestOpen
                 ? 'opacity-100 scale-100'
                 : 'opacity-0 scale-[0.97] pointer-events-none'
             }`}
           />
 
-          {/* 大木盒開放空間實物堆疊層：橫放貼合箱身、依放入順序自然層層疊放，並以木箱內壁多邊形裁切，絕不超出箱外 */}
-          {chestIsPhysicallyOpen && (
+          {/* 開箱時六件闖關小禮物從寶箱中心向上彈出，全數正面朝向觀眾清晰展開 */}
+          {effectiveChestOpen && (
             <div
-              className="absolute inset-0 z-10 pointer-events-none"
-              style={{ clipPath: CHEST_INNER_CLIP_PATH }}
+              key={openCycle}
+              className="absolute inset-0 z-20 pointer-events-none"
             >
-              {packedOrder.map((stationId, orderIdx) => {
-                const slot = slotById[stationId];
-                const layer =
-                  CHEST_STACK_LAYERS[orderIdx] ||
-                  CHEST_STACK_LAYERS[CHEST_STACK_LAYERS.length - 1];
-                const isSelected = activeStationId === stationId;
-                const layRotation = slot.chestLayAngle + layer.jitter;
+              {slots.map((slot, idx) => {
+                const pos = CHEST_POPOUT_SLOTS[idx] || CHEST_POPOUT_SLOTS[0];
+                const popStyle = {
+                  left: `${pos.left}%`,
+                  top: `${pos.top}%`,
+                  zIndex: 20 + idx,
+                  animationDelay: `${idx * 75}ms`,
+                  '--pop-from-x': `${pos.fromX}px`,
+                  '--pop-from-y': `${pos.fromY}px`,
+                  '--pop-tilt': `${pos.tilt}deg`,
+                } as CSSProperties;
 
                 return (
-                  <button
-                    key={stationId}
-                    type="button"
-                    title={`點擊將「${slot.shortTitle}」從木箱取出`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleSelectKeepsake(stationId);
-                    }}
-                    aria-label={`箱內第 ${orderIdx + 1} 層：${slot.rewardTitle}，點擊取出`}
-                    style={{
-                      left: `${layer.left}%`,
-                      top: `${layer.top}%`,
-                      zIndex: 10 + orderIdx * 2,
-                      transform: `translate(-50%, -50%) rotate(${layRotation}deg)`,
-                    }}
-                    className={`pointer-events-auto absolute flex items-center justify-center cursor-pointer focus-visible:outline-none transition-all duration-200 hover:-translate-y-1 ${
-                      isSelected
-                        ? 'drop-shadow-[0_14px_22px_rgba(242,214,154,0.42)]'
-                        : `${layer.shadowClass} hover:brightness-105`
-                    }`}
+                  <div
+                    key={slot.stationId}
+                    style={popStyle}
+                    className="absolute animate-chest-gift-pop flex items-center justify-center drop-shadow-[0_14px_20px_rgba(12,16,22,0.42)]"
                   >
-                    <div className="animate-page-enter">
-                      {renderKeepsakeVisual(stationId, true)}
+                    <div className="scale-[0.58] sm:scale-[0.88] md:scale-100 origin-center">
+                      {renderKeepsakeVisual(slot.stationId, true)}
                     </div>
-                  </button>
+                  </div>
                 );
               })}
+            </div>
+          )}
+
+          {/* 尚未完成任務時的古銅鎖封印提示層 */}
+          {!canOpenChest && (
+            <div className="absolute inset-0 z-20 bg-[#1F160E]/34 flex items-center justify-center p-4 pointer-events-none">
+              <div className="bg-[#FAF5E8]/94 border border-[#8E6A3A]/55 px-5 py-3.5 text-center shadow-[0_14px_30px_-12px_rgba(18,12,6,0.55)] max-w-xs space-y-1">
+                <p className="inline-flex items-center justify-center gap-1.5 font-serif-tc text-xs font-bold tracking-[0.2em] text-[#9E3526]">
+                  <Lock className="w-3.5 h-3.5" />
+                  古銅蝴蝶鎖扣尚未解開
+                </p>
+                <p className="font-serif-tc text-sm font-bold text-[#2C241B]">
+                  已完成 {completedStations.length} / 6 個關卡
+                </p>
+                <p className="font-serif-tc text-[11px] text-[#594836]">
+                  完成全部六站任務並蓋章後即可開啟木箱
+                </p>
+              </div>
             </div>
           )}
 
           {/* 畫幅內框細線 */}
           <div
             aria-hidden="true"
-            className="absolute inset-2.5 border border-[#4A3624]/22 pointer-events-none z-20"
+            className="absolute inset-2.5 border border-[#4A3624]/22 pointer-events-none z-30"
           />
 
           {/* 左上角直式文藝落款與硃砂小印 */}
           <div
             aria-hidden="true"
-            className="absolute top-3.5 left-3.5 z-20 flex flex-col items-center gap-1.5 pointer-events-none select-none"
+            className="absolute top-3.5 left-3.5 z-30 flex flex-col items-center gap-1.5 pointer-events-none select-none"
           >
             <span
               className="font-serif-tc text-[10.5px] tracking-[0.26em] text-[#352315]/92 bg-[#FAF5E8]/88 px-1 py-1.5 leading-none border border-[#593E2B]/18"
               style={{ writingMode: 'vertical-rl' }}
             >
-              {lidClosedAfterPacking
-                ? '六珍封存・合匣典藏'
-                : chestIsPhysicallyOpen
-                  ? '開匣納珍・藍染襯底'
-                  : '北埔藏珍・客家樟木'}
+              {effectiveChestOpen
+                ? '開匣賞珍・滿載而歸'
+                : canOpenChest
+                  ? '六印齊全・啟匣領珍'
+                  : '北埔藏珍・尚未解鎖'}
             </span>
             <span className="w-4 h-4 border border-[#A34232]/80 text-[#A34232] bg-[#FAF5E8]/92 font-serif-tc text-[9px] font-bold flex items-center justify-center leading-none">
-              {lidClosedAfterPacking ? '藏' : '珍'}
+              {effectiveChestOpen ? '啟' : canOpenChest ? '珍' : '鎖'}
             </span>
           </div>
 
           {/* 底部工藝銘刻條 */}
           <div
             aria-hidden="true"
-            className="absolute bottom-3 inset-x-3 z-20 flex justify-center pointer-events-none select-none"
+            className="absolute bottom-3 inset-x-3 z-30 flex justify-center pointer-events-none select-none"
           >
             <div className="bg-[#2B1C10]/78 backdrop-blur-[2px] text-[#F4E7CF] border border-[#D4B072]/35 px-3.5 py-1 text-[10.5px] sm:text-xs font-serif-tc tracking-[0.14em] text-center">
-              台灣樟木榫接 · 油桐花與茶枝浮雕 · 古銅蝴蝶鎖扣 · 客家藍染油桐花布內襯
+              {!canOpenChest
+                ? `尚餘 ${remainingCount} 道北埔關卡待完成 · 集滿六色印章即可解鎖開箱`
+                : effectiveChestOpen
+                  ? '點擊木箱任一處可闔蓋收藏 · 再點一下可再次彈出賞析'
+                  : '輕觸木箱開啟古銅蝴蝶鎖扣 · 六關珍藏小禮物將從箱內彈出'}
             </div>
           </div>
         </div>
 
-        {/* 狀態一：尚未開箱 */}
-        {!rewardUnlocked && (
-          <div className="flex flex-col items-center gap-2.5 text-center pt-1">
-            <button
-              type="button"
-              onClick={handleOpenChest}
-              className="tactile-interactive inline-flex items-center gap-2 px-8 py-3.5 bg-[#A34232] hover:bg-[#823023] text-[#FAF6EC] font-serif-tc font-bold text-sm sm:text-base tracking-[0.22em] border border-[#6E261B]/35 shadow-sm cursor-pointer"
+        {/* 主要開合控制與引導按鈕 */}
+        <div className="flex flex-col items-center gap-3 text-center pt-1">
+          {lockedNotice && !canOpenChest && (
+            <p
+              role="status"
+              className="text-xs sm:text-sm font-serif-tc font-bold text-[#9E3526] bg-[#FAF0E2] border border-[#A34232]/35 px-4 py-2 animate-page-enter"
             >
-              <Lock className="w-4 h-4" />
-              開啟北埔客家木箱
-            </button>
-            <p className="text-xs text-[#6B5A48] font-serif-tc tracking-wider">
-              輕觸木箱或解開古銅蝴蝶鎖扣，展開客家藍染內襯典藏寶箱
+              尚未完成全部六站任務（目前 {completedStations.length} / 6 關），請先完成其餘 {remainingCount} 個關卡並蓋章，才能開啟寶箱。
             </p>
-          </div>
-        )}
+          )}
 
-        {/* 狀態二：六件全數放入後，大木箱已自動闔上封存 */}
-        {rewardUnlocked && lidClosedAfterPacking && (
-          <div className="space-y-5 text-center animate-page-enter pt-1">
-            <div className="max-w-xl mx-auto bg-[#F8F1E2] border border-[#B08D57]/45 p-5 space-y-3">
-              <p className="inline-flex items-center gap-1.5 font-serif-tc font-bold text-xs tracking-[0.22em] text-[#A34232]">
-                <Lock className="w-3.5 h-3.5" />
-                合匣封存完成 · 古銅蝴蝶鎖扣已扣上
-              </p>
-              <h3 className="font-serif-tc text-xl font-bold text-[#2C241B]">
-                六件北埔走讀小獎勵已全數珍藏入箱
-              </h3>
-              <p className="text-xs sm:text-sm text-[#594836] font-serif-tc leading-relaxed">
-                所有小獎勵皆已安穩收進藍染內襯樟木箱中，並為你自動闔上封存：
-              </p>
-              <ol className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1 text-left">
-                {packedOrder.map((stId, idx) => {
-                  const item = slotById[stId];
-                  return (
-                    <li
-                      key={stId}
-                      className="px-2.5 py-1.5 bg-[#FFFDF8] border border-[#593E2B]/20 text-[11px] font-serif-tc text-[#352315] truncate"
-                    >
-                      <span className="font-bold text-[#A34232] mr-1">
-                        {idx + 1}.
-                      </span>
-                      {item.shortTitle}
-                    </li>
-                  );
-                })}
-              </ol>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-center gap-3">
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            {canOpenChest ? (
               <button
                 type="button"
-                onClick={handleOpenChest}
-                className="tactile-interactive inline-flex items-center gap-1.5 px-5 py-3 border border-[#593E2B]/40 bg-[#FAF5E8] hover:bg-[#EFE5D2] text-[#352315] font-serif-tc font-bold text-sm tracking-wider cursor-pointer"
+                onClick={handleToggleChest}
+                className={`tactile-interactive inline-flex items-center gap-2 px-7 py-3 font-serif-tc font-bold text-sm sm:text-base tracking-[0.2em] shadow-sm cursor-pointer transition-colors ${
+                  effectiveChestOpen
+                    ? 'border border-[#593E2B]/40 bg-[#FAF5E8] hover:bg-[#EFE5D2] text-[#352315]'
+                    : 'bg-[#A34232] hover:bg-[#823023] text-[#FAF6EC] border border-[#6E261B]/35'
+                }`}
               >
-                <Unlock className="w-4 h-4" />
-                再次開箱檢視／重新擺放
+                {effectiveChestOpen ? (
+                  <>
+                    <Lock className="w-4 h-4" />
+                    闔上北埔客家木箱
+                  </>
+                ) : (
+                  <>
+                    <Unlock className="w-4 h-4" />
+                    開啟北埔客家木箱
+                  </>
+                )}
               </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled
+                  className="inline-flex items-center gap-2 px-6 py-3 bg-[#DDD6C7] text-[#756A5C] border border-[#593E2B]/20 font-serif-tc font-bold text-sm tracking-[0.16em] cursor-not-allowed"
+                >
+                  <Lock className="w-4 h-4" />
+                  完成六關後解鎖開箱（{completedStations.length} / 6）
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playPageTurn();
+                    onGoToMap();
+                  }}
+                  className="tactile-interactive inline-flex items-center gap-2 px-7 py-3 bg-[#A34232] hover:bg-[#823023] text-[#FAF6EC] font-serif-tc font-bold text-sm tracking-widest cursor-pointer shadow-sm"
+                >
+                  <Compass className="w-4 h-4" />
+                  前往六大關卡繼續闖關
+                </button>
+              </>
+            )}
+
+            {canOpenChest && (effectiveChestOpen || rewardUnlocked) && (
               <button
                 type="button"
                 onClick={() => {
                   soundEngine.playPageTurn();
                   onNextPage();
                 }}
-                className="tactile-interactive inline-flex items-center gap-2 px-8 py-3 bg-[#4A6352] hover:bg-[#3A5041] text-[#FAF6EC] font-serif-tc font-bold text-sm tracking-widest cursor-pointer shadow-sm"
+                className="tactile-interactive inline-flex items-center gap-2 px-7 py-3 bg-[#4A6352] hover:bg-[#3A5041] text-[#FAF6EC] font-serif-tc font-bold text-sm sm:text-base tracking-widest cursor-pointer shadow-sm"
               >
                 前往旅程完成總覽
                 <ArrowRight className="w-4 h-4" />
               </button>
-            </div>
+            )}
           </div>
-        )}
 
-        {/* 狀態三：掀蓋互動中 — 點選下方小獎勵，以原尺寸原立體感直接放入上方開放式大木盒 */}
-        {chestIsPhysicallyOpen && (
-          <div className="space-y-5 animate-page-enter">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-[#593E2B]/20 pb-3.5">
-              <div className="space-y-1">
-                <p className="inline-flex items-center gap-1.5 font-serif-tc font-bold text-xs tracking-[0.2em] text-[#A34232]">
-                  <Unlock className="w-3.5 h-3.5" />
-                  開匣收納體驗 · 六關典藏小獎勵
+          <p className="text-xs text-[#6B5A48] font-serif-tc tracking-wider">
+            {!canOpenChest
+              ? '完成龍瑛宗文學館、慈天宮、三十九號擂茶、鄒記菜包、雙古蹟與鄧南光影像館六道關卡即可解鎖寶箱'
+              : effectiveChestOpen
+                ? '六件北埔走讀小禮物已從木箱正面彈出，再點一下木箱即可闔蓋收納'
+                : '六道關卡已全數完成！點一下木箱即可掀蓋，讓六件小禮物從寶箱裡彈出'}
+          </p>
+        </div>
+
+        {/* 開箱後於下方呈現箱內珍藏小禮物一覽（純賞析檢視） */}
+        {effectiveChestOpen && (
+          <div className="space-y-5 pt-4 border-t border-[#593E2B]/20 animate-page-enter">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+              <div className="space-y-0.5">
+                <p className="font-serif-tc font-bold text-xs tracking-[0.2em] text-[#A34232]">
+                  箱內珍藏一覽 · 六關紀念小禮物
                 </p>
-                <h3 className="font-serif-tc text-lg sm:text-xl font-bold text-[#2C241B]">
-                  點選下方小獎勵，依序放入上方樟木寶箱
+                <h3 className="font-serif-tc text-lg font-bold text-[#2C241B]">
+                  點擊下方任一藏品可細讀北埔風土故事
                 </h3>
               </div>
-
-              <div className="flex flex-wrap items-center gap-2.5">
-                <span className="font-serif-tc text-xs font-semibold text-[#4A3B2C] bg-[#EFE7D7] border border-[#593E2B]/22 px-3 py-1.5 tabular-nums">
-                  已收入 {packedOrder.length} / 6 件
-                </span>
-                {!allPacked ? (
-                  <button
-                    type="button"
-                    onClick={handlePackAll}
-                    disabled={isAutoPacking}
-                    className="tactile-interactive inline-flex items-center gap-1.5 px-4 py-1.5 bg-[#263C54] hover:bg-[#1B2D41] disabled:opacity-60 text-[#FAF5E8] font-serif-tc font-bold text-xs tracking-widest border border-[#D4B072]/40 cursor-pointer"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-[#E5C17B]" />
-                    一鍵收入六關小獎勵
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleUnpackAll}
-                    className="tactile-interactive inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#F7F3EA] hover:bg-[#ECE4D4] text-[#4A3B2C] font-serif-tc font-bold text-xs tracking-wider border border-[#593E2B]/30 cursor-pointer"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    全部取出重擺
-                  </button>
-                )}
-              </div>
+              <span className="font-serif-tc text-xs text-[#594836] tabular-nums">
+                共 {slots.length} 件珍藏小物
+              </span>
             </div>
 
-            {isClosingSoon && (
-              <div
-                role="status"
-                className="px-4 py-2.5 bg-[#FAF0E2] border border-[#A34232]/45 text-center font-serif-tc text-xs sm:text-sm font-bold text-[#9B3526] tracking-wider animate-page-enter"
-              >
-                六件北埔小獎勵已全數收入大木盒，樟木寶箱即將自動闔上封存⋯
-              </div>
-            )}
-
-            {/* 典藏文物展台：無木格框線，直接呈現原件大小與立體質感，點擊即放入大木箱 */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 sm:gap-5 pt-1">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 sm:gap-5">
               {slots.map((slot) => {
-                const placedIndex = packedOrder.indexOf(slot.stationId);
-                const isPacked = placedIndex !== -1;
-                const isSelected = activeStationId === slot.stationId;
-
+                const isSelected = inspectedStationId === slot.stationId;
                 return (
                   <button
                     key={slot.stationId}
                     type="button"
-                    onClick={() => handleSelectKeepsake(slot.stationId)}
-                    aria-label={
-                      isPacked
-                        ? `${slot.stationShort}：已放入木箱（第 ${placedIndex + 1} 件），點擊從木箱取出`
-                        : `${slot.stationShort}：點擊將${slot.rewardTitle}放入木箱`
-                    }
-                    className={`group relative text-left px-3 py-3.5 flex flex-col justify-between transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A34232] border ${
+                    onClick={() => {
+                      soundEngine.playPageTurn();
+                      setInspectedStationId((prev) =>
+                        prev === slot.stationId ? null : slot.stationId
+                      );
+                    }}
+                    className={`group text-left px-3 py-3.5 flex flex-col justify-between transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A34232] border ${
                       isSelected
                         ? 'bg-[#FAF3E3] border-[#A34232]/55 shadow-sm'
-                        : isPacked
-                          ? 'bg-[#F3ECE0]/75 border-[#593E2B]/18 hover:border-[#A34232]/45'
-                          : 'bg-[#FBF7EE] border-[#593E2B]/18 hover:border-[#A34232]/50 hover:bg-[#FAF2E1]'
+                        : 'bg-[#FBF7EE] border-[#593E2B]/18 hover:border-[#A34232]/45 hover:bg-[#FAF2E1]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1.5 text-[11px] font-serif-tc">
                       <span className="text-[#6B5A48] font-semibold truncate">
                         {slot.stationShort}
                       </span>
-                      {isPacked ? (
-                        <span className="inline-flex items-center gap-0.5 text-[#A34232] font-bold shrink-0 tabular-nums">
-                          <Check className="w-3 h-3" />
-                          已入箱 {placedIndex + 1}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-0.5 text-[#4A6352] font-semibold shrink-0">
-                          <Plus className="w-3 h-3" />
-                          放入
-                        </span>
-                      )}
+                      <span className="text-[#4A6352] font-semibold shrink-0">
+                        已獲得
+                      </span>
                     </div>
 
                     <div className="min-h-[164px] flex items-center justify-center py-3">
-                      <div
-                        className={`transition-opacity duration-300 ${
-                          isPacked ? 'opacity-45' : 'opacity-100'
-                        }`}
-                      >
-                        {renderKeepsakeVisual(slot.stationId, false)}
-                      </div>
+                      {renderKeepsakeVisual(slot.stationId, false)}
                     </div>
 
-                    <div className="border-t border-[#593E2B]/12 pt-2 space-y-0.5">
+                    <div className="border-t border-[#593E2B]/12 pt-2">
                       <p className="font-serif-tc text-xs font-bold text-[#2C241B] truncate">
                         {slot.rewardTitle}
-                      </p>
-                      <p className="font-serif-tc text-[10.5px] text-[#6B5A48] truncate">
-                        {isPacked
-                          ? '已放入木箱・再次點擊可取出'
-                          : '點擊原尺寸放入大木盒'}
                       </p>
                     </div>
                   </button>
@@ -991,64 +787,19 @@ export const Page7Reward: React.FC<Page7RewardProps> = ({
               })}
             </div>
 
-            {/* 選中典藏小物的解說銘牌 */}
-            {inspectedSlot ? (
-              <div className="bg-[#FAF5E9] border border-[#593E2B]/25 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-page-enter">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-serif-tc">
-                    <span className="font-bold tracking-[0.16em] text-[#A34232]">
-                      {inspectedSlot.stationFull}
-                      {inspectedRank > 0
-                        ? ` · 第 ${inspectedRank} 順位放入木箱`
-                        : ''}
-                    </span>
-                    {!inspectedSlot.earned && (
-                      <span className="text-[#6B5A48]">
-                        · 預覽試放（通關後自動同步專屬紀錄）
-                      </span>
-                    )}
-                  </div>
-                  <p className="font-serif-tc text-sm font-bold text-[#2C241B]">
-                    {inspectedSlot.rewardTitle}
-                  </p>
-                  <p className="font-serif-tc text-xs text-[#4F4336] leading-relaxed">
-                    {inspectedSlot.personalSummary}
-                  </p>
-                </div>
-
-                {packedOrder.includes(inspectedSlot.stationId) &&
-                  !isClosingSoon && (
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveItem(inspectedSlot.stationId)}
-                      className="tactile-interactive shrink-0 self-start sm:self-center px-3.5 py-2 border border-[#593E2B]/32 bg-[#F2EBE0] hover:bg-[#E7DDD0] text-[#3B2A1A] font-serif-tc text-xs font-bold tracking-wider cursor-pointer"
-                    >
-                      從木箱取出
-                    </button>
-                  )}
-              </div>
-            ) : (
-              <div className="bg-[#F6F0E3] border border-[#593E2B]/18 px-4 py-3 text-center">
-                <p className="font-serif-tc text-xs text-[#594A3B] tracking-wide">
-                  點選下方小獎勵即可放入上方樟木箱，再次點選箱內或下方已入箱物品即可直接取出；六件全數收入後木箱會自動闔蓋封存。
+            {inspectedSlot && (
+              <div className="bg-[#FAF5E9] border border-[#593E2B]/25 p-4 space-y-1 animate-page-enter">
+                <p className="font-serif-tc text-[11px] font-bold tracking-[0.16em] text-[#A34232]">
+                  {inspectedSlot.stationFull}
+                </p>
+                <p className="font-serif-tc text-sm font-bold text-[#2C241B]">
+                  {inspectedSlot.rewardTitle}
+                </p>
+                <p className="font-serif-tc text-xs text-[#4F4336] leading-relaxed">
+                  {inspectedSlot.personalSummary}
                 </p>
               </div>
             )}
-
-            {/* 底部收尾：前往最終總覽 */}
-            <div className="flex justify-center pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  soundEngine.playPageTurn();
-                  onNextPage();
-                }}
-                className="tactile-interactive inline-flex items-center gap-2 px-8 py-3 bg-[#4A6352] hover:bg-[#3A5041] text-[#FAF6EC] font-serif-tc font-bold text-sm tracking-widest cursor-pointer shadow-sm"
-              >
-                前往旅程完成總覽
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
           </div>
         )}
       </div>

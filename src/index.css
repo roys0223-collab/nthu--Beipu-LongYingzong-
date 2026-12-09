@@ -419,6 +419,35 @@
   animation: pageFadeIn 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+/* Keepsakes Spring-Pop Out Front-Facing From Open Wooden Chest */
+@keyframes chestGiftPop {
+  0% {
+    opacity: 0;
+    transform: translate3d(
+        calc(-50% + var(--pop-from-x, 0px)),
+        calc(-50% + var(--pop-from-y, 90px)),
+        0
+      )
+      scale(0.22);
+  }
+  62% {
+    opacity: 1;
+    transform: translate3d(-50%, calc(-50% - 10px), 0)
+      scale(1.06)
+      rotate(var(--pop-tilt, 0deg));
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(-50%, -50%, 0)
+      scale(1)
+      rotate(var(--pop-tilt, 0deg));
+  }
+}
+
+.animate-chest-gift-pop {
+  animation: chestGiftPop 0.68s cubic-bezier(0.22, 1.28, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

@@ -337,7 +337,7 @@ export const LITERARY_QUIZ_QUESTIONS: QuizQuestion[] = [
   },
   {
     id: 'q4',
-    question: '若置身微雨山城老屋，哪句話最貼近你？',
+    question: '哪句話最貼近你的價值觀？',
     contextHint: '窗外細雨敲打黑瓦木廊，下列哪一種人生信念最能映照你的內心？',
     options: [
       {

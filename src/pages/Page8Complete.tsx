@@ -296,23 +296,33 @@ export const Page8Complete: React.FC<Page8CompleteProps> = ({
     });
   };
 
-  // 一進入旅程完成頁即自動播放一次完整的六色套印成畫
+  // 僅播放目前「已蓋過」的印章色版；未蓋滿全部六章前不預覽未獲得的色版
   useEffect(() => {
     const fullOrder: StationId[] = [2, 4, 5, 3, 1, 6];
-    playStampSequence(fullOrder, 320);
+    const earnedOrder = fullOrder.filter((id) =>
+      state.completedStations.includes(id)
+    );
+    if (earnedOrder.length > 0) {
+      playStampSequence(earnedOrder, 320);
+    } else {
+      setVisibleLayers([]);
+    }
     return () => {
       timersRef.current.forEach((t) => window.clearTimeout(t));
       timersRef.current = [];
     };
-  }, []);
+  }, [state.completedStations]);
 
   const handleReplayStampPainting = () => {
     const fullOrder: StationId[] = [2, 4, 5, 3, 1, 6];
-    const sequence: StationId[] =
-      state.completedStations.length > 0
-        ? fullOrder.filter((id) => state.completedStations.includes(id))
-        : fullOrder;
-    playStampSequence(sequence, 280);
+    const earnedOrder = fullOrder.filter((id) =>
+      state.completedStations.includes(id)
+    );
+    if (earnedOrder.length === 0) {
+      soundEngine.playWoodKnockWrong();
+      return;
+    }
+    playStampSequence(earnedOrder, 280);
   };
 
   const charProfile = state.characterResult
@@ -552,14 +562,20 @@ export const Page8Complete: React.FC<Page8CompleteProps> = ({
               </div>
               <button
                 type="button"
+                disabled={state.completedStations.length === 0}
                 onClick={handleReplayStampPainting}
-                className="tactile-interactive inline-flex items-center gap-1.5 px-4 py-1.5 border border-[#9B7E52]/55 bg-[#FFFDF8]/95 hover:bg-[#F1E8D7] text-[#242B2A] font-serif-tc font-bold tracking-wider cursor-pointer whitespace-nowrap shadow-[0_4px_12px_-8px_rgba(44,34,22,0.35)]"
+                className={`inline-flex items-center gap-1.5 px-4 py-1.5 border font-serif-tc font-bold tracking-wider whitespace-nowrap shadow-[0_4px_12px_-8px_rgba(44,34,22,0.35)] ${
+                  state.completedStations.length > 0
+                    ? 'tactile-interactive border-[#9B7E52]/55 bg-[#FFFDF8]/95 hover:bg-[#F1E8D7] text-[#242B2A] cursor-pointer'
+                    : 'border-[#5A6762]/25 bg-[#ECE8DD] text-[#7A817D] cursor-not-allowed'
+                }`}
               >
                 <Play className="w-3.5 h-3.5 text-[#3F594A]" />
-                {state.completedStations.length > 0 &&
-                state.completedStations.length < 6
-                  ? `重播已獲 ${state.completedStations.length} 色落印`
-                  : '重播六色套印成畫'}
+                {state.completedStations.length >= 6
+                  ? '重播六色套印成畫'
+                  : state.completedStations.length > 0
+                    ? `重播已蓋 ${state.completedStations.length} 色印章`
+                    : '尚未蓋章（完成關卡後可預覽）'}
               </button>
             </div>
           </div>

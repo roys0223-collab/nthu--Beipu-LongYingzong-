@@ -110,15 +110,24 @@ export const Page5Passport: React.FC<Page5PassportProps> = ({
     });
   };
 
-  // 一鍵視覺預覽／重播六色套印成畫（逐層復刻全部六色於畫布上）
-  const handlePlayAllSixLayers = () => {
+  // 僅能預覽／重播目前「已經蓋過」的印章色版；未蓋完六章前無法預覽尚未獲得的色版
+  const handlePlayEarnedLayers = () => {
+    const baseOrder: StationId[] = [2, 4, 5, 3, 1, 6];
+    const earnedSequence = baseOrder.filter((stId) =>
+      completedStations.includes(stId)
+    );
+    if (earnedSequence.length === 0) {
+      soundEngine.playWoodKnockWrong();
+      return;
+    }
+
     clearTimers();
     setHighlightId(null);
     setJustStampedId(null);
     setIsReplaying(true);
     setDemoPlaybackIds([]);
-    const sequence: StationId[] = [2, 4, 5, 3, 1, 6];
-    sequence.forEach((stId, idx) => {
+
+    earnedSequence.forEach((stId, idx) => {
       const t = window.setTimeout(() => {
         soundEngine.playStampThud();
         setSelectedId(stId);
@@ -126,7 +135,7 @@ export const Page5Passport: React.FC<Page5PassportProps> = ({
         setDemoPlaybackIds((prev) =>
           prev && prev.includes(stId) ? prev : [...(prev || []), stId]
         );
-        if (idx === sequence.length - 1) {
+        if (idx === earnedSequence.length - 1) {
           const chimeT = window.setTimeout(() => {
             soundEngine.playUnlockChime();
             setJustStampedId(null);
@@ -169,18 +178,28 @@ export const Page5Passport: React.FC<Page5PassportProps> = ({
               </div>
               <button
                 type="button"
-                onClick={handlePlayAllSixLayers}
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#4A6352] hover:bg-[#3A5041] text-[#FAF6EC] font-serif-tc font-bold text-xs tracking-wider cursor-pointer transition-colors whitespace-nowrap shrink-0"
+                disabled={completedStations.length === 0 || isReplaying}
+                onClick={handlePlayEarnedLayers}
+                className={`inline-flex items-center gap-1.5 px-4 py-2 font-serif-tc font-bold text-xs tracking-wider transition-colors whitespace-nowrap shrink-0 ${
+                  completedStations.length > 0
+                    ? 'bg-[#4A6352] hover:bg-[#3A5041] disabled:opacity-70 text-[#FAF6EC] cursor-pointer'
+                    : 'bg-[#DDD8CC] text-[#767D79] border border-[#5A6762]/20 cursor-not-allowed'
+                }`}
               >
-                {activeStampedList.length >= 6 ? (
+                {completedStations.length >= 6 ? (
                   <>
                     <RotateCcw className="w-3.5 h-3.5" />
                     重播六色套印成畫
                   </>
-                ) : (
+                ) : completedStations.length > 0 ? (
                   <>
                     <Play className="w-3.5 h-3.5" />
-                    一鍵預覽六色套印
+                    重播已蓋 {completedStations.length} 色印章
+                  </>
+                ) : (
+                  <>
+                    <Lock className="w-3.5 h-3.5" />
+                    尚未蓋章（蓋章後可預覽）
                   </>
                 )}
               </button>

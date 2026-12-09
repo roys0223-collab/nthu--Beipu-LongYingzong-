@@ -6,19 +6,19 @@ export interface NarrationCue {
 }
 
 export const HUANG_FAMILY_VIDEO_URL =
-  '/assets/aistudio/________AI____3be91070.mp4';
+  '/assets/aistudio/________AI____3be91070.mp4?v=2';
 
 export const HUANG_FAMILY_WEB_VIDEO_URL =
-  '/assets/aistudio/huang_family_web.mp4';
+  '/assets/aistudio/________AI____3be91070.mp4?v=2';
 
 export const HUANG_FAMILY_POSTER_URL =
-  '/assets/aistudio/huang_family_poster.jpg';
+  '/assets/aistudio/huang_family_poster.webp';
 
 export const HUANG_FAMILY_MALE_NARRATION_URL =
-  '/assets/aistudio/huang_family_narration_male.mp3?v=2';
+  '/assets/aistudio/huang_family_narration_male.mp3?v=3';
 
 export const HUANG_FAMILY_FEMALE_NARRATION_URL =
-  '/assets/aistudio/huang_family_narration_female.mp3?v=2';
+  '/assets/aistudio/huang_family_narration_female.mp3?v=3';
 
 /**
  * 46 frame-accurate subtitle lines verified against 1fps video frames (00:00 - 02:30).

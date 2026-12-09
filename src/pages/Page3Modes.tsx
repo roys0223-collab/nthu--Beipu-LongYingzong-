@@ -191,8 +191,8 @@ export const Page3Modes: React.FC<Page3ModesProps> = ({
     e.preventDefault();
     const nextErrors: Record<string, string> = {};
 
-    if (!selectedDateIso) {
-      nextErrors.date = '請於月曆點選欲參加的北埔走讀日期';
+    if (!selectedDateIso || !selectedDateInfo.isWeekend) {
+      nextErrors.date = '僅開放選擇週末假日（週六、週日），請重新於月曆點選';
     }
     if (!name.trim()) {
       nextErrors.name = '請填寫報名人姓名或稱呼';
@@ -599,8 +599,8 @@ export const Page3Modes: React.FC<Page3ModesProps> = ({
                     </label>
                     <span className="text-[11px] font-serif-tc text-[#6B5744]">
                       {activeMode === 'full'
-                        ? '週末為定時梯次，平日亦可點選預約'
-                        : '可自由點選任一開放造訪日'}
+                        ? '僅開放週末假日（週六、週日）場次，平日不開放選擇'
+                        : '僅開放週末假日（週六、週日）造訪，平日不開放選擇'}
                     </span>
                   </div>
 
@@ -664,50 +664,59 @@ export const Page3Modes: React.FC<Page3ModesProps> = ({
                         }
                         const isSelected = selectedDateIso === cell.iso;
                         const isToday = cell.iso === TODAY_ISO;
+                        const isDisabled = cell.isPast || !cell.isWeekend;
 
                         return (
                           <button
                             key={cell.iso}
                             type="button"
-                            disabled={cell.isPast}
+                            disabled={isDisabled}
                             onClick={() => {
+                              if (isDisabled) return;
                               soundEngine.playPageTurn();
                               setSelectedDateIso(cell.iso);
                               setErrors((prev) => ({ ...prev, date: '' }));
                             }}
                             aria-pressed={isSelected}
-                            aria-label={`${cell.iso}${cell.isWeekend ? '（週末梯次）' : ''}${cell.isPast ? '（已過期）' : ''}`}
-                            className={`relative h-11 sm:h-12 flex flex-col items-center justify-center border transition-all font-serif-tc tabular-nums ${
+                            aria-label={`${cell.iso}${
                               cell.isPast
-                                ? 'border-transparent text-[#A89C8B] opacity-40 cursor-not-allowed'
+                                ? '（已過期）'
+                                : !cell.isWeekend
+                                  ? '（平日不開放）'
+                                  : '（週末假日開放）'
+                            }`}
+                            className={`relative h-11 sm:h-12 flex flex-col items-center justify-center border transition-all font-serif-tc tabular-nums ${
+                              isDisabled
+                                ? 'border-transparent bg-[#F2ECE0]/55 text-[#A89C8B] opacity-40 cursor-not-allowed'
                                 : isSelected
                                   ? activeMode === 'full'
                                     ? 'border-[#7E2317] bg-[#9B3526] text-[#FAF5E8] font-bold shadow-sm cursor-pointer'
                                     : 'border-[#1B3328] bg-[#254436] text-[#FAF5E8] font-bold shadow-sm cursor-pointer'
-                                  : cell.isWeekend && activeMode === 'full'
-                                    ? 'border-[#C5A46D]/60 bg-[#F6EBD5] hover:border-[#9B3526] hover:bg-[#EFE0C2] text-[#352315] font-semibold cursor-pointer'
-                                    : 'border-[#593E2B]/15 bg-[#FFFDF8] hover:border-[#593E2B]/60 hover:bg-[#F4ECDC] text-[#352315] cursor-pointer'
+                                  : activeMode === 'full'
+                                    ? 'border-[#C5A46D]/65 bg-[#F6EBD5] hover:border-[#9B3526] hover:bg-[#EFE0C2] text-[#352315] font-semibold cursor-pointer'
+                                    : 'border-[#254436]/35 bg-[#EDF3EE] hover:border-[#254436] hover:bg-[#DFEBE2] text-[#1E362B] font-semibold cursor-pointer'
                             }`}
                           >
                             <span className="text-xs sm:text-sm leading-none">
                               {cell.day}
                             </span>
-                            {!cell.isPast &&
-                              activeMode === 'full' &&
-                              cell.isWeekend && (
-                                <span
-                                  className={`text-[9px] leading-none mt-1 ${
-                                    isSelected
+                            {!isDisabled && (
+                              <span
+                                className={`text-[9px] leading-none mt-1 ${
+                                  isSelected
+                                    ? activeMode === 'full'
                                       ? 'text-[#F8DFAA]'
-                                      : 'text-[#9B3526]'
-                                  }`}
-                                >
-                                  梯次
-                                </span>
-                              )}
-                            {isToday && !isSelected && (
-                              <span className="text-[8.5px] leading-none mt-1 text-[#254436] font-bold">
-                                今日
+                                      : 'text-[#CFE3D6]'
+                                    : activeMode === 'full'
+                                      ? 'text-[#9B3526]'
+                                      : 'text-[#254436]'
+                                }`}
+                              >
+                                {isToday
+                                  ? '今日'
+                                  : activeMode === 'full'
+                                    ? '梯次'
+                                    : '假日'}
                               </span>
                             )}
                           </button>
@@ -725,10 +734,8 @@ export const Page3Modes: React.FC<Page3ModesProps> = ({
                       </span>
                       <span className="text-[#254436] font-semibold tabular-nums">
                         {activeMode === 'full'
-                          ? selectedDateInfo.isWeekend
-                            ? `週末定時走讀梯次・尚餘 ${selectedDateSeats} 席`
-                            : '平日預約梯次・可登記（滿 16 人成團）'
-                          : '自由闖關開放日・可彈性領證出發'}
+                          ? `週末假日定時走讀梯次・尚餘 ${selectedDateSeats} 席`
+                          : '週末假日自由闖關開放日・可彈性領證出發'}
                       </span>
                     </div>
                   </div>
